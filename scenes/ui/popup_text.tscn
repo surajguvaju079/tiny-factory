@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/popup_text.gd" id="1"]
+
+[node name="PopupText" type="Label"]
+top_level = true
+z_index = 100
+mouse_filter = 2
+text = "+1 Coins"
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.0588235, 0.0588235, 0.109804, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 24
+script = ExtResource("1")

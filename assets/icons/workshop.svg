@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <g fill="#4a90d9" stroke="#102a45" stroke-width="3" stroke-linejoin="round">
+    <rect x="42" y="5" width="12" height="28" rx="3"/>
+    <rect x="42" y="5" width="12" height="28" rx="3" transform="rotate(45 48 48)"/>
+    <rect x="42" y="5" width="12" height="28" rx="3" transform="rotate(90 48 48)"/>
+    <rect x="42" y="5" width="12" height="28" rx="3" transform="rotate(135 48 48)"/>
+    <rect x="42" y="5" width="12" height="28" rx="3" transform="rotate(180 48 48)"/>
+    <rect x="42" y="5" width="12" height="28" rx="3" transform="rotate(225 48 48)"/>
+    <rect x="42" y="5" width="12" height="28" rx="3" transform="rotate(270 48 48)"/>
+    <rect x="42" y="5" width="12" height="28" rx="3" transform="rotate(315 48 48)"/>
+    <circle cx="48" cy="48" r="30"/>
+  </g>
+  <circle cx="48" cy="48" r="21" fill="#72b7f1" stroke="#102a45" stroke-width="3"/>
+  <circle cx="48" cy="48" r="11" fill="#16213e" stroke="#102a45" stroke-width="3"/>
+  <path d="M31 38c4-7 11-11 19-11" fill="none" stroke="#d1efff" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
+</svg>

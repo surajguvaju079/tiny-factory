@@ -3,8 +3,12 @@ extends Control
 const Formatter = preload("res://scripts/number_formatter.gd")
 const AdmobScript = preload("res://scripts/admob.gd")
 
-@onready var coins_label: Label = $Layout/TopBar/TopBarContent/CoinsLabel
-@onready var production_label: Label = $Layout/TopBar/TopBarContent/ProductionLabel
+@onready var coins_label: Label = $Layout/Tabs/Factory/TopBar/TopBarContent/CoinsRow/CoinsLabel
+@onready var production_label: Label = $Layout/Tabs/Factory/TopBar/TopBarContent/ProductionLabel
+@onready var tabs: TabContainer = $Layout/Tabs
+@onready var buy_one_button: Button = $Layout/Tabs/Factory/BuyBar/Buy1Button
+@onready var buy_ten_button: Button = $Layout/Tabs/Factory/BuyBar/Buy10Button
+@onready var buy_max_button: Button = $Layout/Tabs/Factory/BuyBar/BuyMaxButton
 @onready var boost_button: Button = $Layout/Controls/BoostButton
 @onready var prestige_button: Button = $Layout/Controls/PrestigeButton
 @onready var production_timer: Timer = $ProductionTimer
@@ -13,6 +17,8 @@ const AdmobScript = preload("res://scripts/admob.gd")
 @onready var admob_node: AdmobScript = $Admob
 @onready var message_label: Label = $MessageLabel
 @onready var message_timer: Timer = $MessageTimer
+@onready var reset_button: Button = $Layout/Tabs/Settings/SettingsContent/ResetProgressButton
+@onready var reset_confirmation: ConfirmationDialog = $ResetConfirmation
 
 var _last_tick_ms: int = 0
 
@@ -22,6 +28,13 @@ func _ready() -> void:
 	SaveManager.load_game()
 	GameState.coins_changed.connect(_on_coins_changed)
 	GameState.building_upgraded.connect(_on_building_upgraded)
+	GameState.buy_amount_changed.connect(_refresh_buy_buttons)
+	buy_one_button.pressed.connect(_on_buy_one_pressed)
+	buy_ten_button.pressed.connect(_on_buy_ten_pressed)
+	buy_max_button.pressed.connect(_on_buy_max_pressed)
+	reset_button.pressed.connect(_on_reset_pressed)
+	reset_confirmation.confirmed.connect(_on_reset_confirmed)
+	_style_reset_dialog()
 	production_timer.timeout.connect(_on_production_timer_timeout)
 	prestige_button.pressed.connect(_on_prestige_pressed)
 	boost_button.pressed.connect(_on_boost_pressed)
@@ -33,6 +46,7 @@ func _ready() -> void:
 	if OS.get_name() == "Android" and not admob_node.is_native_available():
 		_show_message("No video available right now.")
 	_refresh_labels()
+	_refresh_buy_buttons(GameState.buy_amount_mode)
 	_last_tick_ms = Time.get_ticks_msec()
 	production_timer.start()
 
@@ -81,6 +95,49 @@ func _on_coins_changed(_new_value: float) -> void:
 
 func _on_building_upgraded(_index: int, _new_level: int) -> void:
 	_refresh_labels()
+
+
+func _refresh_buy_buttons(mode: int) -> void:
+	buy_one_button.button_pressed = mode == 0
+	buy_ten_button.button_pressed = mode == 1
+	buy_max_button.button_pressed = mode == 2
+
+
+func _on_buy_one_pressed() -> void:
+	EconomyManager.set_buy_amount_mode(0)
+	_refresh_buy_buttons(0)
+
+
+func _on_buy_ten_pressed() -> void:
+	EconomyManager.set_buy_amount_mode(1)
+	_refresh_buy_buttons(1)
+
+
+func _on_buy_max_pressed() -> void:
+	EconomyManager.set_buy_amount_mode(2)
+	_refresh_buy_buttons(2)
+
+
+func _on_reset_pressed() -> void:
+	reset_confirmation.popup_centered()
+
+
+func _style_reset_dialog() -> void:
+	var confirm_button: Button = reset_confirmation.get_ok_button()
+	var cancel_button: Button = reset_confirmation.get_cancel_button()
+	for button in [confirm_button, cancel_button]:
+		var style: StyleBox = reset_button.get_theme_stylebox("normal") if button == confirm_button else buy_one_button.get_theme_stylebox("normal")
+		button.add_theme_stylebox_override("normal", style)
+		button.add_theme_stylebox_override("hover", style)
+		button.add_theme_stylebox_override("pressed", style)
+		button.add_theme_color_override("font_color", Color("#eaeaea"))
+		button.add_theme_font_size_override("font_size", 16)
+
+
+func _on_reset_confirmed() -> void:
+	SaveManager.reset_progress()
+	tabs.current_tab = 0
+	_show_message("Progress reset.")
 
 
 func _on_prestige_pressed() -> void:

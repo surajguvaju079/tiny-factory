@@ -10,8 +10,6 @@ config_version=5
 
 [admob]
 
-; Replace this Google test App ID with the production AdMob App ID before release.
-general/android/app_id="ca-app-pub-3940256099942544~3347511713"
 general/ios/enabled=false
 
 [application]
@@ -26,7 +24,13 @@ config/features=PackedStringArray("4.5")
 GameState="*res://autoloads/game_state.gd"
 EconomyManager="*res://autoloads/economy_manager.gd"
 SaveManager="*res://autoloads/save_manager.gd"
+PopupManager="*res://autoloads/popup_manager.gd"
 
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/admob/plugin.cfg")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

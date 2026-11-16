@@ -2,6 +2,7 @@ extends Node
 
 const SAVE_PATH: String = "user://save_data.json"
 const MAX_OFFLINE_SECONDS: float = 28_800.0
+const MAX_OFFLINE_PLUS_SECONDS: float = 86_400.0
 
 var last_saved_unix: float = 0.0
 var saved_production_per_sec: float = 0.0
@@ -17,6 +18,15 @@ func save_game() -> void:
 		"coins_earned_this_run": GameState.coins_earned_this_run,
 		"prestige_points": GameState.prestige_points,
 		"boost_until_unix": GameState.boost_until_unix,
+		"heat": GameState.heat,
+		"rush_level": GameState.rush_level,
+		"cooling_level": GameState.cooling_level,
+		"is_overheated": GameState.is_overheated,
+		"efficiency_purchased": GameState.efficiency_purchased,
+		"auto_rush_purchased": GameState.auto_rush_purchased,
+		"offline_cap_purchased": GameState.offline_cap_purchased,
+		"managers_hired": GameState.managers_hired,
+		"buy_amount_mode": GameState.buy_amount_mode,
 		"last_saved_unix": saved_at,
 		"saved_production_per_sec": production_at_save,
 	}
@@ -50,6 +60,12 @@ func load_game() -> Dictionary:
 	return data
 
 
+func reset_progress() -> void:
+	# Restore the exact new-game defaults, then replace the previous save.
+	EconomyManager.restore_state(_default_data())
+	save_game()
+
+
 func calculate_offline_earnings() -> float:
 	if last_saved_unix <= 0.0:
 		return 0.0
@@ -57,8 +73,9 @@ func calculate_offline_earnings() -> float:
 	# A clock rollback cannot produce negative or extra offline earnings.
 	if last_saved_unix > current_unix:
 		return 0.0
-	# Limit elapsed time to eight hours, using the production rate saved on pause.
-	var elapsed_seconds: float = minf(current_unix - last_saved_unix, MAX_OFFLINE_SECONDS)
+	# Offline Cap+ extends the elapsed-time cap without changing the saved rate.
+	var offline_cap: float = MAX_OFFLINE_PLUS_SECONDS if GameState.offline_cap_purchased else MAX_OFFLINE_SECONDS
+	var elapsed_seconds: float = minf(current_unix - last_saved_unix, offline_cap)
 	if GameState.boost_until_unix <= last_saved_unix:
 		return elapsed_seconds * saved_production_per_sec
 	# A four-hour boost can expire while away. Split the saved rate at its expiry.
@@ -69,6 +86,7 @@ func calculate_offline_earnings() -> float:
 
 func _default_data() -> Dictionary:
 	var default_levels: Array[int] = [1, 0, 0]
+	var default_managers: Array[bool] = [false, false, false]
 	return {
 		"coins": 0.0,
 		"building_levels": default_levels,
@@ -76,6 +94,15 @@ func _default_data() -> Dictionary:
 		"coins_earned_this_run": 0.0,
 		"prestige_points": 0,
 		"boost_until_unix": 0.0,
+		"heat": 0.0,
+		"rush_level": 1,
+		"cooling_level": 1,
+		"is_overheated": false,
+		"efficiency_purchased": false,
+		"auto_rush_purchased": false,
+		"offline_cap_purchased": false,
+		"managers_hired": default_managers,
+		"buy_amount_mode": 0,
 		"last_saved_unix": 0.0,
 		"saved_production_per_sec": 0.0,
 	}
@@ -91,6 +118,36 @@ func _sanitize_data(raw: Dictionary) -> Dictionary:
 	var points: Variant = raw.get("prestige_points")
 	if (points is float or points is int) and is_finite(float(points)) and points >= 0:
 		data["prestige_points"] = int(points)
+
+	var saved_heat: Variant = raw.get("heat")
+	if (saved_heat is float or saved_heat is int) and is_finite(float(saved_heat)):
+		data["heat"] = clampf(float(saved_heat), 0.0, 100.0)
+	for key in ["rush_level", "cooling_level"]:
+		var saved_level: Variant = raw.get(key)
+		if (saved_level is float or saved_level is int) and is_finite(float(saved_level)) and saved_level >= 1:
+			data[key] = int(saved_level)
+	var saved_overheated: Variant = raw.get("is_overheated")
+	if saved_overheated is bool:
+		data["is_overheated"] = saved_overheated
+	if data["is_overheated"]:
+		data["heat"] = 100.0
+	var saved_buy_mode: Variant = raw.get("buy_amount_mode")
+	if (saved_buy_mode is float or saved_buy_mode is int) and is_finite(float(saved_buy_mode)) and saved_buy_mode >= 0 and saved_buy_mode <= 2:
+		data["buy_amount_mode"] = int(saved_buy_mode)
+	for key in ["efficiency_purchased", "auto_rush_purchased", "offline_cap_purchased"]:
+		var purchased: Variant = raw.get(key)
+		if purchased is bool:
+			data[key] = purchased
+	var raw_managers: Variant = raw.get("managers_hired")
+	if raw_managers is Array and raw_managers.size() == 3:
+		var managers: Array[bool] = []
+		for hired in raw_managers:
+			if not (hired is bool):
+				managers.clear()
+				break
+			managers.append(hired)
+		if managers.size() == 3:
+			data["managers_hired"] = managers
 
 	var raw_levels: Variant = raw.get("building_levels")
 	if raw_levels is Array and raw_levels.size() == 3:
