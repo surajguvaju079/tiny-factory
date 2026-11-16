@@ -1,0 +1,135 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scenes/main/main.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/ui/building_card.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/ui/offline_popup.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/ui/prestige_popup.tscn" id="4"]
+[ext_resource type="Script" path="res://scripts/admob.gd" id="5"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="TopBar" type="PanelContainer" parent="Layout"]
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+
+[node name="TopBarContent" type="VBoxContainer" parent="Layout/TopBar"]
+layout_mode = 2
+alignment = 1
+
+[node name="CoinsLabel" type="Label" parent="Layout/TopBar/TopBarContent"]
+layout_mode = 2
+text = "Coins: 0"
+theme_override_font_sizes/font_size = 24
+
+[node name="ProductionLabel" type="Label" parent="Layout/TopBar/TopBarContent"]
+layout_mode = 2
+text = "1 Coins/sec"
+
+[node name="BuildingScroll" type="ScrollContainer" parent="Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BuildingList" type="VBoxContainer" parent="Layout/BuildingScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="WorkshopCard" parent="Layout/BuildingScroll/BuildingList" instance=ExtResource("2")]
+layout_mode = 2
+building_index = 0
+
+[node name="AssemblerCard" parent="Layout/BuildingScroll/BuildingList" instance=ExtResource("2")]
+layout_mode = 2
+building_index = 1
+
+[node name="ReactorCard" parent="Layout/BuildingScroll/BuildingList" instance=ExtResource("2")]
+layout_mode = 2
+building_index = 2
+
+[node name="Controls" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BoostButton" type="Button" parent="Layout/Controls"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+text = "Boost (Coming Soon)"
+
+[node name="PrestigeButton" type="Button" parent="Layout/Controls"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Prestige"
+
+[node name="BannerAdContainer" type="Control" parent="Layout"]
+custom_minimum_size = Vector2(0, 90)
+layout_mode = 2
+
+[node name="Background" type="ColorRect" parent="Layout/BannerAdContainer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.17, 0.2, 0.26, 1)
+
+[node name="BannerLabel" type="Label" parent="Layout/BannerAdContainer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "Banner Ad Placeholder"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ProductionTimer" type="Timer" parent="."]
+wait_time = 0.1
+
+[node name="MessageLabel" type="Label" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -200.0
+offset_bottom = -156.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+text = "No video available right now."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.5, 1)
+
+[node name="MessageTimer" type="Timer" parent="."]
+wait_time = 3.0
+one_shot = true
+
+[node name="Admob" type="Node" parent="."]
+script = ExtResource("5")
+
+[node name="OfflinePopup" parent="." instance=ExtResource("3")]
+
+[node name="PrestigePopup" parent="." instance=ExtResource("4")]

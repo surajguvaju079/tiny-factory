@@ -1,0 +1,32 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[admob]
+
+; Replace this Google test App ID with the production AdMob App ID before release.
+general/android/app_id="ca-app-pub-3940256099942544~3347511713"
+general/ios/enabled=false
+
+[application]
+
+config/name="Tiny Factory"
+config/version="1.0.0"
+run/main_scene="res://scenes/main/main.tscn"
+config/features=PackedStringArray("4.5")
+
+[autoload]
+
+GameState="*res://autoloads/game_state.gd"
+EconomyManager="*res://autoloads/economy_manager.gd"
+SaveManager="*res://autoloads/save_manager.gd"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/admob/plugin.cfg")
