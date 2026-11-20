@@ -1,30 +1,23 @@
 # Tiny Factory
 
-## Open in Godot
+A portrait, offline toy factory for Godot 4.5. Import `project.godot`, allow the SVG import to finish, and run the main scene.
 
-In Godot 4.x, choose **Import**, select `project.godot`, and wait for the import to finish. Press **Run Project** to start `scenes/main/main.tscn`.
+Choose a delivery, tap a machine for an optional timing challenge, dispatch the completed batch, and improve your machines. Products sell automatically. The Assembler opens after 3 deliveries and the Reactor after 10. Managers become available after the first delivery; research opens after 3. Prestige requires 250K Coins earned in the current run. Research survives prestige.
 
-## AdMob
+Economy tuning is in `resources/balance.gd`. Moving conveyor products are decorative; the central simulation awards production independently of frame animation. Hidden pages stop drawing their machines. Settings include sound, ambience, haptics, and reduced motion.
 
-The `Admob` node in `scenes/main/main.tscn` uses `scripts/admob.gd` and the bundled [Poing Studios AdMob v5.1.0 addon](https://github.com/poingstudios/godot-admob-plugin/releases/tag/v5.1.0). Its Godot 4.5 Android binaries are in `addons/admob/android/bin/ads/`. The editor plugin is enabled in `project.godot`; it registers the Android export plugin automatically. Only banner and rewarded ads are used. Desktop play and Android builds without the native plugin keep the game playable without ads.
+## Saves
 
-## Export an AAB
+Version 2 saves use `user://save_data.json`, atomic replacement, and a `.bak` recovery file. Older saves require an explicit restart confirmation and are archived before replacement. Closing the game at that prompt preserves the old save. Offline Coins remain a saved pending claim until collected. Offline production also fills an accepted order; dispatch is manual.
 
-The `Android` preset in `export_presets.cfg` selects Gradle Build, AAB, and `com.tinyfactory`. Follow [docs/BUILD.md](docs/BUILD.md) to install the local Android tools and Gradle template, fill the release keystore fields, and export with debug disabled. Do not commit keystore passwords.
+## Android and ads
 
-## Replacing test ads with real ads before production release
+Follow [docs/BUILD.md](docs/BUILD.md) for Android toolchain and signing setup. The package remains `com.tinyfactory`; the preset selects Gradle and AAB. This project uses the existing Poing Studios AdMob adapter in `scripts/admob.gd` with only banners and optional rewarded ads. The game is playable without the native plugin or a network connection.
 
-- In **Project Settings → Admob → General → Android**, set the App ID (`admob/general/android/app_id` in `project.godot`) to your real AdMob app ID. The current Google test app ID is `ca-app-pub-3940256099942544~3347511713`; the plugin writes it into the Android manifest.
-- In `scripts/admob.gd`, replace `BANNER_UNIT_ID` (`ca-app-pub-3940256099942544/6300978111`) and `REWARDED_UNIT_ID` (`ca-app-pub-3940256099942544/5224354917`) with this app's real ad unit IDs.
+Before production, configure the real App ID in Project Settings → Admob → General → Android. Replace `BANNER_UNIT_ID` and `REWARDED_UNIT_ID` in `scripts/admob.gd` with your own IDs. Keep Google test IDs during development. Verify reward callbacks, early dismissal, no fill, and pause/resume on a physical Android device. No export or ad delivery is verified by the desktop tests.
 
-## Testing rewarded video on a real device
+## Checks
 
-Keep all three Google test IDs above. Export a debug APK with Gradle Build and install it on an Android device with internet access. Launch the game and wait for a rewarded ad to load; the Boost button becomes enabled. Tap it, complete the test video, and verify production doubles for four hours. To test offline doubling, close the game, change `last_saved_unix` in the save file to an earlier value, relaunch, tap **Watch Video → Double**, complete the test ad, and verify the credited amount is twice the popup amount. Dismiss a test ad early to verify that no reward is granted. A no-fill or offline device should show the fallback message and keep normal Collect available.
+Run `godot4 --headless --path . --script tests/factory_smoke.gd` for economy, contracts, a simulated 20-minute session, prestige, save recovery, and offline caps. Run `godot4 --headless --path . --script tests/portrait_ui.gd` for portrait layouts and UI interactions. Tests use separate save files and leave player progress untouched.
 
-## Test offline earnings
-
-Run the game, close it, and open `user://save_data.json`. On Linux, the file is at `~/.local/share/godot/app_userdata/Tiny Factory/save_data.json`. Change `last_saved_unix` to a past UNIX timestamp and relaunch. Verify the popup uses at most eight hours of `saved_production_per_sec`; an active boost ends at `boost_until_unix`. Set `last_saved_unix` to a future value and relaunch to verify offline earnings are 0.
-
-## Known limitations
-
-No mediation, analytics, interstitial ads, achievements, cloud save, or in-app purchases are included. AAB export still needs local Android tools, the Gradle template, and a release keystore.
+See [docs/PLAYTEST.md](docs/PLAYTEST.md) for the device and enjoyment checks required before release. No accounts, backend, cloud saves, analytics, IAP, or leaderboards are included.

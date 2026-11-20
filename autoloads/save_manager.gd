@@ -1,162 +1,164 @@
 extends Node
 
-const SAVE_PATH: String = "user://save_data.json"
-const MAX_OFFLINE_SECONDS: float = 28_800.0
-const MAX_OFFLINE_PLUS_SECONDS: float = 86_400.0
+var save_path: String = "user://save_data.json"
+const VERSION = 2
+const FIELDS = ["coins", "building_levels", "total_coins_earned", "coins_earned_this_run", "prestige_points", "boost_until_unix", "efficiency_purchased", "offline_cap_purchased", "managers_hired", "buy_amount_mode", "product_totals", "deliveries", "tutorial_step", "settings"]
+var legacy_pending: bool = false
+var pending_offline: float = 0.0
+var _saved_at: float = 0.0
+var _saved_rates: Array = [0.0, 0.0, 0.0]
+var _autosave: float = 0.0
+var _legacy_source: String = ""
 
-var last_saved_unix: float = 0.0
-var saved_production_per_sec: float = 0.0
-
+func _process(delta: float) -> void:
+	if not EconomyManager.enabled:
+		return
+	_autosave += delta
+	if _autosave >= 30:
+		_autosave = 0
+		save_game()
 
 func save_game() -> void:
-	var saved_at: float = Time.get_unix_time_from_system()
-	var production_at_save: float = EconomyManager.get_total_production_per_sec()
-	var data: Dictionary = {
-		"coins": GameState.coins,
-		"building_levels": GameState.building_levels,
-		"total_coins_earned": GameState.total_coins_earned,
-		"coins_earned_this_run": GameState.coins_earned_this_run,
-		"prestige_points": GameState.prestige_points,
-		"boost_until_unix": GameState.boost_until_unix,
-		"heat": GameState.heat,
-		"rush_level": GameState.rush_level,
-		"cooling_level": GameState.cooling_level,
-		"is_overheated": GameState.is_overheated,
-		"efficiency_purchased": GameState.efficiency_purchased,
-		"auto_rush_purchased": GameState.auto_rush_purchased,
-		"offline_cap_purchased": GameState.offline_cap_purchased,
-		"managers_hired": GameState.managers_hired,
-		"buy_amount_mode": GameState.buy_amount_mode,
-		"last_saved_unix": saved_at,
-		"saved_production_per_sec": production_at_save,
-	}
-	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if legacy_pending:
+		return
+	var data: Dictionary = {"version": VERSION, "saved_at": Time.get_unix_time_from_system(), "active_order": OrderManager.active, "offers": OrderManager.offers, "pending_offline": pending_offline}
+	for key in FIELDS:
+		data[key] = GameState.get(key)
+	data["rates"] = [EconomyManager.get_product_rate(0), EconomyManager.get_product_rate(1), EconomyManager.get_product_rate(2)]
+	var file: FileAccess = FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if file == null:
-		push_error("Could not save game: %s" % error_string(FileAccess.get_open_error()))
+		push_warning("Could not write factory save")
 		return
 	file.store_string(JSON.stringify(data))
 	file.close()
-	last_saved_unix = saved_at
-	saved_production_per_sec = production_at_save
+	# Preserve a known-good previous file before atomic replacement.
+	if _read(save_path) is Dictionary:
+		DirAccess.copy_absolute(save_path, save_path + ".bak")
+	DirAccess.rename_absolute(save_path + ".tmp", save_path)
 
+func _read(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var parser: JSON = JSON.new()
+	if parser.parse(FileAccess.get_file_as_string(path)) != OK:
+		return null
+	return parser.data
 
-func load_game() -> Dictionary:
-	var data: Dictionary = _default_data()
-	if FileAccess.file_exists(SAVE_PATH):
-		var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
-		if file == null:
-			push_error("Could not load game: %s" % error_string(FileAccess.get_open_error()))
-		else:
-			var parsed: Variant = JSON.parse_string(file.get_as_text())
-			file.close()
-			if parsed is Dictionary:
-				data = _sanitize_data(parsed)
-			else:
-				push_warning("Save data is invalid; using a new game.")
+func load_game() -> void:
+	var data: Variant = _read(save_path)
+	_legacy_source = save_path
+	if not data is Dictionary:
+		data = _read(save_path + ".bak")
+		_legacy_source = save_path + ".bak"
+	if not data is Dictionary:
+		OrderManager.reset_orders()
+		return
+	if int(data.get("version", 0)) != VERSION:
+		legacy_pending = true
+		return
+	for key in FIELDS:
+		if not data.has(key):
+			continue
+		var value: Variant = data[key]
+		var current: Variant = GameState.get(key)
+		if current is Array:
+			if value is Array and value.size() == 3:
+				for index in range(3):
+					if current[index] is bool:
+						current[index] = value[index] == true
+					elif (value[index] is float or value[index] is int) and is_finite(float(value[index])):
+						current[index] = maxf(0, float(value[index])) if current[index] is float else clampi(int(value[index]), 0, 100000)
+		elif current is bool:
+			GameState.set(key, value == true)
+		elif current is Dictionary and value is Dictionary:
+			for setting in current:
+				if value.get(setting) is bool:
+					current[setting] = value[setting]
+		elif (value is int or value is float) and is_finite(float(value)):
+			GameState.set(key, maxf(0, float(value)) if current is float else clampi(int(value), 0, 1000000))
+	GameState.building_levels[0] = maxi(1, GameState.building_levels[0])
+	GameState.buy_amount_mode = clampi(GameState.buy_amount_mode, 0, 2)
+	OrderManager.generate_offers()
+	var contract: Variant = data.get("active_order", {})
+	if _valid_contract(contract):
+		OrderManager.active = contract
+	var offers: Variant = data.get("offers", [])
+	if offers is Array and offers.size() == 3:
+		var valid: bool = true
+		for offer in offers:
+			valid = valid and _valid_contract(offer) and not offer.is_empty()
+		if valid:
+			OrderManager.offers.assign(offers)
+	_saved_at = _number(data.get("saved_at", 0))
+	var rates: Variant = data.get("rates", [])
+	if rates is Array and rates.size() == 3:
+		_saved_rates = rates.map(func(rate: Variant) -> float: return _number(rate))
+	pending_offline = _number(data.get("pending_offline", 0))
 
-	last_saved_unix = data["last_saved_unix"]
-	saved_production_per_sec = data["saved_production_per_sec"]
-	EconomyManager.restore_state(data)
-	return data
+func _number(value: Variant) -> float:
+	return maxf(0, float(value)) if (value is float or value is int) and is_finite(float(value)) else 0.0
 
+func _valid_contract(value: Variant) -> bool:
+	if not value is Dictionary:
+		return false
+	if value.is_empty():
+		return true
+	for key in ["requirements", "progress"]:
+		if not value.get(key) is Array or value[key].size() != 3:
+			return false
+		for amount in value[key]:
+			if not (amount is float or amount is int) or not is_finite(float(amount)) or amount < 0:
+				return false
+	return value.get("title") is String and _number(value.get("reward")) > 0 and _number(value.get("duration")) > 0
 
-func reset_progress() -> void:
-	# Restore the exact new-game defaults, then replace the previous save.
-	EconomyManager.restore_state(_default_data())
+func prepare_offline() -> void:
+	var now: float = Time.get_unix_time_from_system()
+	if _saved_at <= 0 or _saved_at > now:
+		_saved_at = now
+		save_game()
+		return
+	var elapsed: float = minf(now - _saved_at, 86400 if GameState.offline_cap_purchased else 28800)
+	var boosted: float = clampf(GameState.boost_until_unix - _saved_at, 0, elapsed)
+	for index in range(3):
+		var rate: float = _number(_saved_rates[index])
+		var amount: float = rate * elapsed
+		if GameState.boost_until_unix > _saved_at:
+			amount = rate * boosted + rate * 0.5 * (elapsed - boosted)
+		pending_offline += amount * float(EconomyManager.tuning.values[index])
+		GameState.product_totals[index] += amount
+		OrderManager.record_production(index, amount)
+	_saved_at = now
+	# Persist the pending claim and updated timestamp together before showing it.
 	save_game()
 
+func claim_offline(multiplier: float = 1.0) -> void:
+	var amount: float = pending_offline
+	pending_offline = 0
+	EconomyManager.earn_coins(amount * multiplier)
+	save_game()
 
-func calculate_offline_earnings() -> float:
-	if last_saved_unix <= 0.0:
-		return 0.0
-	var current_unix: float = Time.get_unix_time_from_system()
-	# A clock rollback cannot produce negative or extra offline earnings.
-	if last_saved_unix > current_unix:
-		return 0.0
-	# Offline Cap+ extends the elapsed-time cap without changing the saved rate.
-	var offline_cap: float = MAX_OFFLINE_PLUS_SECONDS if GameState.offline_cap_purchased else MAX_OFFLINE_SECONDS
-	var elapsed_seconds: float = minf(current_unix - last_saved_unix, offline_cap)
-	if GameState.boost_until_unix <= last_saved_unix:
-		return elapsed_seconds * saved_production_per_sec
-	# A four-hour boost can expire while away. Split the saved rate at its expiry.
-	var boosted_seconds: float = minf(elapsed_seconds, GameState.boost_until_unix - last_saved_unix)
-	var unboosted_rate: float = saved_production_per_sec / 2.0
-	return boosted_seconds * saved_production_per_sec + (elapsed_seconds - boosted_seconds) * unboosted_rate
+func accept_restart() -> void:
+	if legacy_pending:
+		var archive: String = save_path + ".legacy-" + str(int(Time.get_unix_time_from_system())) + ".json"
+		if DirAccess.copy_absolute(_legacy_source, archive) != OK:
+			push_error("Could not archive legacy save; restart cancelled")
+			return
+	legacy_pending = false
+	reset_progress()
 
-
-func _default_data() -> Dictionary:
-	var default_levels: Array[int] = [1, 0, 0]
-	var default_managers: Array[bool] = [false, false, false]
-	return {
-		"coins": 0.0,
-		"building_levels": default_levels,
-		"total_coins_earned": 0.0,
-		"coins_earned_this_run": 0.0,
-		"prestige_points": 0,
-		"boost_until_unix": 0.0,
-		"heat": 0.0,
-		"rush_level": 1,
-		"cooling_level": 1,
-		"is_overheated": false,
-		"efficiency_purchased": false,
-		"auto_rush_purchased": false,
-		"offline_cap_purchased": false,
-		"managers_hired": default_managers,
-		"buy_amount_mode": 0,
-		"last_saved_unix": 0.0,
-		"saved_production_per_sec": 0.0,
-	}
-
-
-func _sanitize_data(raw: Dictionary) -> Dictionary:
-	var data: Dictionary = _default_data()
-	for key in ["coins", "total_coins_earned", "coins_earned_this_run", "last_saved_unix", "saved_production_per_sec", "boost_until_unix"]:
-		var value: Variant = raw.get(key)
-		if (value is float or value is int) and is_finite(float(value)) and value >= 0:
-			data[key] = float(value)
-
-	var points: Variant = raw.get("prestige_points")
-	if (points is float or points is int) and is_finite(float(points)) and points >= 0:
-		data["prestige_points"] = int(points)
-
-	var saved_heat: Variant = raw.get("heat")
-	if (saved_heat is float or saved_heat is int) and is_finite(float(saved_heat)):
-		data["heat"] = clampf(float(saved_heat), 0.0, 100.0)
-	for key in ["rush_level", "cooling_level"]:
-		var saved_level: Variant = raw.get(key)
-		if (saved_level is float or saved_level is int) and is_finite(float(saved_level)) and saved_level >= 1:
-			data[key] = int(saved_level)
-	var saved_overheated: Variant = raw.get("is_overheated")
-	if saved_overheated is bool:
-		data["is_overheated"] = saved_overheated
-	if data["is_overheated"]:
-		data["heat"] = 100.0
-	var saved_buy_mode: Variant = raw.get("buy_amount_mode")
-	if (saved_buy_mode is float or saved_buy_mode is int) and is_finite(float(saved_buy_mode)) and saved_buy_mode >= 0 and saved_buy_mode <= 2:
-		data["buy_amount_mode"] = int(saved_buy_mode)
-	for key in ["efficiency_purchased", "auto_rush_purchased", "offline_cap_purchased"]:
-		var purchased: Variant = raw.get(key)
-		if purchased is bool:
-			data[key] = purchased
-	var raw_managers: Variant = raw.get("managers_hired")
-	if raw_managers is Array and raw_managers.size() == 3:
-		var managers: Array[bool] = []
-		for hired in raw_managers:
-			if not (hired is bool):
-				managers.clear()
-				break
-			managers.append(hired)
-		if managers.size() == 3:
-			data["managers_hired"] = managers
-
-	var raw_levels: Variant = raw.get("building_levels")
-	if raw_levels is Array and raw_levels.size() == 3:
-		var levels: Array[int] = []
-		for value in raw_levels:
-			if not (value is float or value is int) or not is_finite(float(value)) or value < 0:
-				return data
-			levels.append(int(value))
-		if levels[0] >= 1:
-			data["building_levels"] = levels
-
-	return data
+func reset_progress() -> void:
+	var defaults: Node = load("res://autoloads/game_state.gd").new()
+	for key in FIELDS:
+		var value: Variant = defaults.get(key)
+		if value is Array or value is Dictionary:
+			value = value.duplicate(true)
+		GameState.set(key, value)
+	defaults.free()
+	pending_offline = 0
+	_saved_at = Time.get_unix_time_from_system()
+	_saved_rates = [0.0, 0.0, 0.0]
+	EconomyManager.timing_index = -1
+	EconomyManager.cooldowns = [0.0, 0.0, 0.0]
+	OrderManager.reset_orders()
+	GameState.coins_changed.emit(0)
+	save_game()

@@ -25,6 +25,8 @@ GameState="*res://autoloads/game_state.gd"
 EconomyManager="*res://autoloads/economy_manager.gd"
 SaveManager="*res://autoloads/save_manager.gd"
 PopupManager="*res://autoloads/popup_manager.gd"
+OrderManager="*res://autoloads/order_manager.gd"
+FactoryAudio="*res://autoloads/factory_audio.gd"
 
 [editor_plugins]
 
@@ -34,3 +36,13 @@ enabled=PackedStringArray("res://addons/admob/plugin.cfg")
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+
+[display]
+
+window/size/viewport_width=360
+window/size/viewport_height=800
+window/size/window_width_override=360
+window/size/window_height_override=800
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
