@@ -16,7 +16,7 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-color = Color(0.055, 0.1, 0.16, 1)
+color = Color(0.063, 0.137, 0.188, 1)
 
 [node name="Layout" type="VBoxContainer" parent="."]
 layout_mode = 1

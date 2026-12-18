@@ -16,6 +16,7 @@ func run_test() -> void:
 		root.size = dimensions
 		await create_timer(0.15).timeout
 		assert(scene.pages.size.y > 120, "Factory has usable scroll space")
+		assert(scene.income_label.get_parent().get_parent().size.y < 100, "Wallet text must not wrap into a tall column")
 		assert(scene.layout.get_global_rect().end.x <= scene.size.x + 1, "No horizontal clipping")
 		print("LAYOUT ", dimensions, " root ", scene.size, " layout ", scene.layout.size, " banner ", banner.get_global_rect(), " pages ", scene.pages.size)
 		assert(banner.get_global_rect().end.y <= scene.size.y + 1, "Banner stays inside viewport")
@@ -29,8 +30,9 @@ func run_test() -> void:
 	scene._accept_order(0)
 	await create_timer(0.1).timeout
 	scene._select_machine(0)
-	await process_frame
+	await create_timer(0.1).timeout
 	assert(scene.sheet.visible)
+	assert(scene.sheet_content.get_combined_minimum_size().y + 32 <= scene.sheet.size.y, "Upgrade sheet contains all buttons")
 	scene.sheet.hide()
 	var economy: Variant = root.get_node("EconomyManager")
 	economy.begin_timing(0)

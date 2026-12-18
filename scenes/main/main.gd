@@ -26,6 +26,11 @@ var _foreground: bool = true
 var _paused_for_ad: bool = false
 var _message_timer: Timer
 var _setting_controls: Dictionary = {}
+var _nav_buttons: Array[Button] = []
+var _research_buttons: Dictionary = {}
+var _veil: ColorRect
+var _timing_marker: ColorRect
+var _delivery_bar: ProgressBar
 
 func _ready() -> void:
 	theme = UI.create()
@@ -82,17 +87,41 @@ func _restart_legacy() -> void:
 	_start()
 
 func _build() -> void:
+	var brand: Label = UI.label("TINY FACTORY", 13, UI.MUTED)
+	brand.add_theme_constant_override("outline_size", 0)
+	_insert(brand)
+	var wallet: PanelContainer = PanelContainer.new()
+	wallet.add_theme_stylebox_override("panel", UI.box(Color("#203b4b"), 16))
 	var header: HBoxContainer = HBoxContainer.new()
-	coins_label = UI.label("", 24, UI.GOLD)
+	header.add_theme_constant_override("separation", 12)
+	var coin: TextureRect = TextureRect.new()
+	coin.texture = load("res://assets/icons/coin.svg")
+	coin.custom_minimum_size = Vector2(26, 26)
+	coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	header.add_child(coin)
+	coins_label = UI.label("", 25, UI.GOLD)
+	coins_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	coins_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(coins_label)
 	income_label = UI.label("", 13, UI.COLORS[1])
+	income_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	income_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.add_child(income_label)
-	_insert(header)
+	wallet.add_child(header)
+	_insert(wallet)
 	guide = UI.label("", 13, UI.MUTED)
 	_insert(guide)
 	order_button = UI.button("", _orders_sheet)
+	order_button.custom_minimum_size.y = 52
+	order_button.add_theme_font_size_override("font_size", 14)
+	UI.accent(order_button)
 	_insert(order_button)
+	_delivery_bar = ProgressBar.new()
+	_delivery_bar.custom_minimum_size.y = 5
+	_delivery_bar.show_percentage = false
+	_delivery_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_insert(_delivery_bar)
 	pages = TabContainer.new()
 	pages.tabs_visible = false
 	pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -120,11 +149,22 @@ func _build() -> void:
 	research_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	research_list.add_theme_constant_override("separation", 12)
 	research.add_child(research_list)
-	research_list.add_child(UI.label("A brighter little factory", 23, UI.GOLD))
-	research_list.add_child(UI.label("Research opens after 3 deliveries. Improvements survive a new factory.", 15))
-	research_list.add_child(UI.button("Efficiency · +10% production · 5K Coins", func() -> void: _research("efficiency_purchased")))
-	research_list.add_child(UI.button("Offline Cap+ · 24 hours · 25K Coins", func() -> void: _research("offline_cap_purchased")))
-	research_list.add_child(UI.label("New factory\nEarn 250K Coins this run to restart with a permanent +25% production bonus.", 17))
+	research_list.add_child(UI.label("Small ideas. Big possibilities.", 22, UI.GOLD))
+	research_list.add_child(UI.label("Permanent improvements · opens after 3 deliveries", 13, UI.MUTED))
+	for entry in [["efficiency_purchased", "A little more efficient", "Every machine makes 10% more products.", "Research · 5K Coins"], ["offline_cap_purchased", "The longer night shift", "Keep earning while away for up to 24 hours.", "Research · 25K Coins"]]:
+		var card: PanelContainer = PanelContainer.new()
+		var content: VBoxContainer = VBoxContainer.new()
+		content.add_theme_constant_override("separation", 8)
+		card.add_child(content)
+		content.add_child(UI.label(entry[1], 18))
+		content.add_child(UI.label(entry[2], 14, UI.MUTED))
+		var purchase: Button = UI.button(entry[3], _research.bind(entry[0]))
+		UI.accent(purchase, UI.COLORS[0])
+		content.add_child(purchase)
+		_research_buttons[entry[0]] = purchase
+		research_list.add_child(card)
+	research_list.add_child(UI.label("A fresh beginning", 20, UI.GOLD))
+	research_list.add_child(UI.label("Earn 250K Coins this run to start a new factory with +25% permanent production.", 14, UI.MUTED))
 	research_list.add_child(UI.button("Start a new factory", _prestige))
 	var settings_scroll: ScrollContainer = ScrollContainer.new()
 	settings_scroll.name = "Settings"
@@ -133,7 +173,9 @@ func _build() -> void:
 	var settings: VBoxContainer = VBoxContainer.new()
 	settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_scroll.add_child(settings)
-	settings.add_child(UI.label("Make yourself at home", 23, UI.GOLD))
+	settings.add_theme_constant_override("separation", 8)
+	settings.add_child(UI.label("Make yourself at home", 22, UI.GOLD))
+	settings.add_child(UI.label("YOUR PLAY PREFERENCES", 11, UI.MUTED))
 	for pair in [["sound", "Machine sounds"], ["ambience", "Factory ambience"], ["haptics", "Touch vibration"], ["reduced_motion", "Reduce motion"]]:
 		var toggle: CheckButton = CheckButton.new()
 		toggle.text = pair[1]
@@ -148,10 +190,13 @@ func _build() -> void:
 	for index in range(3):
 		var nav: Button = UI.button(["Factory", "Research", "Settings"][index], _navigate.bind(index))
 		nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nav.add_theme_font_size_override("font_size", 13)
+		nav.toggle_mode = true
+		_nav_buttons.append(nav)
 		navigation.add_child(nav)
 	_insert(navigation)
-	boost = UI.button("Optional video · production ×2 for 4h", _boost)
-	boost.add_theme_font_size_override("font_size", 13)
+	boost = UI.button("Video bonus · ×2 production for 4h", _boost)
+	boost.add_theme_font_size_override("font_size", 12)
 	boost.disabled = not admob.is_rewarded_ready()
 	_insert(boost)
 	message = UI.label("", 13, UI.GOLD)
@@ -162,6 +207,12 @@ func _build() -> void:
 	_message_timer.wait_time = 4
 	_message_timer.timeout.connect(message.hide)
 	add_child(_message_timer)
+	_veil = ColorRect.new()
+	_veil.color = Color(0.02, 0.06, 0.1, 0.72)
+	_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.hide()
+	add_child(_veil)
 	sheet = PopupPanel.new()
 	sheet.theme = theme
 	add_child(sheet)
@@ -173,7 +224,8 @@ func _build() -> void:
 	sheet_content.offset_right = -16
 	sheet_content.offset_top = 16
 	sheet_content.offset_bottom = -16
-	sheet.popup_hide.connect(func() -> void: _sheet_kind = ""; _sheet_refresh = Callable())
+	sheet.about_to_popup.connect(_veil.show)
+	sheet.popup_hide.connect(func() -> void: _sheet_kind = ""; _sheet_refresh = Callable(); _veil.hide())
 
 func _insert(node: Control) -> void:
 	layout.add_child(node)
@@ -186,6 +238,16 @@ func _new_sheet(kind: String, height: int = 360) -> void:
 	_sheet_kind = kind
 	_sheet_refresh = Callable()
 	sheet.popup_centered(Vector2i(320, height))
+	_fit_sheet.call_deferred(kind, height)
+
+func _fit_sheet(kind: String, minimum_height: int) -> void:
+	if _sheet_kind != kind or not sheet.visible: return
+	# Let wrapped text and button minimum sizes settle before sizing the window.
+	await get_tree().process_frame
+	if _sheet_kind != kind or not sheet.visible: return
+	var height: int = maxi(minimum_height, ceili(sheet_content.get_combined_minimum_size().y) + 32)
+	sheet.size = Vector2i(320, height)
+	sheet.position = Vector2i((get_viewport_rect().size - Vector2(sheet.size)) * 0.5)
 
 func _orders_sheet() -> void:
 	if SaveManager.pending_offline > 0:
@@ -196,11 +258,16 @@ func _orders_sheet() -> void:
 	if OrderManager.active.is_empty():
 		for index in range(OrderManager.offers.size()):
 			var offer: Dictionary = OrderManager.offers[index]
-			sheet_content.add_child(UI.button("%s\n~%ds · bonus %s Coins" % [offer.title, offer.duration, Formatter.format(offer.reward)], _accept_order.bind(index)))
+			var offer_button: Button = UI.button("%s\n~%ds  ·  +%s Coins" % [offer.title, offer.duration, Formatter.format(offer.reward)], _accept_order.bind(index))
+			offer_button.custom_minimum_size.y = 70
+			offer_button.add_theme_font_size_override("font_size", 14)
+			if index == 0: UI.accent(offer_button)
+			sheet_content.add_child(offer_button)
 	else:
 		var progress: Label = UI.label("", 17)
 		sheet_content.add_child(progress)
 		var dispatch_button: Button = UI.button("Dispatch delivery", _dispatch)
+		UI.accent(dispatch_button, UI.GOLD)
 		sheet_content.add_child(dispatch_button)
 		_sheet_refresh = func() -> void:
 			if OrderManager.active.is_empty(): return
@@ -235,10 +302,12 @@ func _select_machine(index: int) -> void:
 	var buy_modes: HBoxContainer = HBoxContainer.new()
 	for mode in range(3):
 		var mode_button: Button = UI.button(["Buy 1", "Buy 10", "Buy Max"][mode], func() -> void: EconomyManager.set_buy_amount_mode(mode))
+		mode_button.toggle_mode = true
 		mode_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		buy_modes.add_child(mode_button)
 	sheet_content.add_child(buy_modes)
 	var upgrade: Button = UI.button("", _upgrade)
+	UI.accent(upgrade, UI.COLORS[index])
 	sheet_content.add_child(upgrade)
 	var manager: Button = UI.button("", func() -> void: EconomyManager.try_hire_manager(selected))
 	sheet_content.add_child(manager)
@@ -252,7 +321,9 @@ func _select_machine(index: int) -> void:
 		manager.text = "Manager hired" if GameState.managers_hired[selected] else "Hire manager · %s" % Formatter.format(EconomyManager.get_manager_cost(selected))
 		manager.disabled = GameState.managers_hired[selected] or GameState.deliveries < 1 or GameState.coins < EconomyManager.get_manager_cost(selected)
 		for mode in range(3):
-			buy_modes.get_child(mode).modulate = UI.GOLD if GameState.buy_amount_mode == mode else Color.WHITE
+			var mode_button: Button = buy_modes.get_child(mode)
+			mode_button.set_pressed_no_signal(GameState.buy_amount_mode == mode)
+			mode_button.add_theme_color_override("font_pressed_color", UI.MINT)
 	_sheet_refresh.call()
 	sheet_content.add_child(UI.button("Back", sheet.hide))
 
@@ -264,21 +335,28 @@ func _upgrade() -> void:
 func _timing_sheet(index: int) -> void:
 	_new_sheet("timing", 290)
 	sheet_content.add_child(UI.label("Help the " + str(EconomyManager.tuning.names[index]), 22, UI.GOLD))
-	sheet_content.add_child(UI.label("Tap STOP in the green zone\nSuccess makes a five-second bonus batch.\nA miss is okay. Try again in 8 seconds.", 15))
+	sheet_content.add_child(UI.label("Stop the marker inside the mint zone.\nA perfect tap makes a bonus batch!", 15, UI.MUTED))
 	timing_gauge = ProgressBar.new()
 	timing_gauge.custom_minimum_size.y = 32
 	timing_gauge.max_value = 100
 	timing_gauge.show_percentage = false
-	# Green center region is drawn by a mouse-transparent overlay.
+	timing_gauge.add_theme_stylebox_override("fill", StyleBoxEmpty.new())
+	# The target and marker use the exact same normalized positions as the game.
 	var target: ColorRect = ColorRect.new()
-	target.color = Color(0.3, 0.9, 0.5, 0.5)
+	target.color = Color("#70bfa3")
 	target.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	target.anchor_left = 0.375
 	target.anchor_right = 0.625
 	target.anchor_bottom = 1
 	timing_gauge.add_child(target)
+	_timing_marker = ColorRect.new()
+	_timing_marker.color = Color("#fff3ce")
+	_timing_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_timing_marker.size = Vector2(4, 32)
+	timing_gauge.add_child(_timing_marker)
 	sheet_content.add_child(timing_gauge)
 	timing_button = UI.button("STOP", func() -> void: EconomyManager.resolve_timing())
+	UI.accent(timing_button, UI.GOLD)
 	sheet_content.add_child(timing_button)
 
 func _timing_resolved(index: int, success: bool) -> void:
@@ -291,7 +369,9 @@ func _offline_sheet() -> void:
 	_new_sheet("offline", 320)
 	sheet_content.add_child(UI.label("The night shift kept busy", 24, UI.GOLD))
 	sheet_content.add_child(UI.label("Your factory made %s Coins while you were away." % Formatter.format(SaveManager.pending_offline), 20))
-	sheet_content.add_child(UI.button("Collect", func() -> void: SaveManager.claim_offline(); sheet.hide()))
+	var collect: Button = UI.button("Collect earnings", func() -> void: SaveManager.claim_offline(); sheet.hide())
+	UI.accent(collect)
+	sheet_content.add_child(collect)
 	sheet_content.add_child(UI.button("Optional video · double", _offline_video))
 
 func _offline_video() -> void:
@@ -354,7 +434,11 @@ func _celebrate(reward: float) -> void:
 		tween.tween_property(piece, "position", Vector2(float(index) * size.x / 16, 280), 0.9)
 		tween.tween_property(piece, "modulate:a", 0.0, 0.9)
 		tween.finished.connect(piece.queue_free)
-	var cart: Label = UI.label("▣  DELIVERY  ▣", 22, UI.GOLD)
+	var cart: TextureRect = TextureRect.new()
+	cart.texture = load("res://assets/factory/truck.svg")
+	cart.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cart.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cart.size = Vector2(144, 80)
 	cart.position = Vector2(10, 150)
 	cart.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cart)
@@ -368,10 +452,19 @@ func _show_message(text: String) -> void:
 	_message_timer.start()
 
 func _refresh() -> void:
+	for index in range(_nav_buttons.size()):
+		var active: bool = pages.current_tab == index
+		_nav_buttons[index].set_pressed_no_signal(active)
+		_nav_buttons[index].add_theme_color_override("font_pressed_color", UI.MINT)
+	for key in _research_buttons:
+		var purchase: Button = _research_buttons[key]
+		var cost: float = EconomyManager.tuning.efficiency_cost if key == "efficiency_purchased" else EconomyManager.tuning.offline_cap_cost
+		purchase.disabled = GameState.get(key) or GameState.deliveries < 3 or GameState.coins < cost
+		purchase.text = "Researched  ✓" if GameState.get(key) else "Opens after 3 deliveries" if GameState.deliveries < 3 else "Research · %s Coins" % Formatter.format(cost)
 	for key in _setting_controls:
 		_setting_controls[key].set_pressed_no_signal(GameState.settings[key])
-	coins_label.text = "● " + Formatter.format(GameState.coins)
-	income_label.text = "+%s / sec" % Formatter.format(EconomyManager.get_total_production_per_sec())
+	coins_label.text = Formatter.format(GameState.coins)
+	income_label.text = "EARNING\n+%s / sec" % Formatter.format(EconomyManager.get_total_production_per_sec())
 	var steps: Array[String] = ["Welcome! Choose your first delivery below.", "Tap the Workshop machine to help make a batch.", "Great! Finish your order, then dispatch it.", "Improve a machine with your delivery earnings.", "Your little factory is growing."]
 	guide.text = steps[clampi(GameState.tutorial_step, 0, 4)]
 	if GameState.tutorial_step >= 4:
@@ -384,6 +477,10 @@ func _refresh() -> void:
 			done += float(OrderManager.active.progress[index])
 			required += float(OrderManager.active.requirements[index])
 		order_button.text = "Packing %d%% · %s" % [int(100 * done / maxf(1, required)), OrderManager.active.title]
+		_delivery_bar.value = 100 * done / maxf(1, required)
+	else:
+		_delivery_bar.value = 100 if OrderManager.is_complete() else 0
+	_delivery_bar.visible = not OrderManager.active.is_empty()
 	if SaveManager.pending_offline > 0:
 		order_button.text = "Collect night-shift earnings  →"
 	for line in lines: line.call("refresh")
@@ -396,6 +493,8 @@ func _process(delta: float) -> void:
 		_refresh()
 	if _sheet_kind == "timing" and is_instance_valid(timing_gauge):
 		timing_gauge.value = EconomyManager.timing_marker() * 100
+		if is_instance_valid(_timing_marker):
+			_timing_marker.position.x = EconomyManager.timing_marker() * maxf(0, timing_gauge.size.x - 4)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_node_ready():
